@@ -87,6 +87,7 @@ struct blockheader {
 	char name[16];
 	uint32_t version;
 	uint32_t size;
+	uint32_t data_size;
 };
 
 struct blockinfo {
@@ -109,7 +110,7 @@ static const struct {
 	{ "messages", wr_messages, 1 },
 	{ "monster memory", wr_monster_memory, 1 },
 	{ "object memory", wr_object_memory, 1 },
-	{ "player", wr_player, 1 },
+	{ "player", wr_player, 2 },
 	{ "ignore", wr_ignore, 1 },
 	{ "misc", wr_misc, 1 },
 	{ "artifacts", wr_artifacts, 1 },
@@ -133,6 +134,7 @@ static const struct blockinfo loaders[] = {
 	{ "monster memory", rd_monster_memory, 1 },
 	{ "object memory", rd_object_memory, 1 },
 	{ "player", rd_player, 1 },
+	{ "player", rd_player_v2, 2 },
 	{ "ignore", rd_ignore, 1 },
 	{ "misc", rd_misc, 1 },
 	{ "artifacts", rd_artifacts, 1 },
@@ -143,6 +145,7 @@ static const struct blockinfo loaders[] = {
 	{ "traps", rd_traps, 1 },
 	{ "history", rd_history, 1 },
 	{ "monster groups", rd_monster_groups, 1 },
+	{ "", NULL, 0 },
 };
 
 
@@ -151,6 +154,7 @@ static uint8_t *buffer;
 static uint32_t buffer_size;
 static uint32_t buffer_pos;
 static uint32_t buffer_check;
+static uint32_t buffer_data_size;
 
 #define BUFFER_INITIAL_SIZE		1024
 #define BUFFER_BLOCK_INCREMENT	1024
@@ -293,6 +297,27 @@ void rd_string(char *str, int max)
 	} while (++i);
 
 	str[max - 1] = '\0';
+}
+
+bool rd_u32b_checked(uint32_t *value)
+{
+	if (buffer_pos > buffer_data_size || buffer_data_size - buffer_pos < 4)
+		return false;
+	rd_u32b(value);
+	return true;
+}
+
+bool rd_string_checked(char *str, size_t max)
+{
+	size_t i = 0;
+	while (buffer_pos < buffer_data_size) {
+		uint8_t c;
+		rd_byte(&c);
+		if (i >= max) return false;
+		str[i++] = c;
+		if (!c) return true;
+	}
+	return false;
 }
 
 void strip_bytes(int n)
@@ -493,8 +518,10 @@ static errr next_blockheader(ang_file *f, struct blockheader *b) {
 	my_strcpy(b->name, (char *)&savefile_head, sizeof b->name);
 	b->version = RECONSTRUCT_U32B(16);
 	b->size = RECONSTRUCT_U32B(20);
+	b->data_size = b->size;
 
 	/* Pad to 4 bytes */
+	if (b->size > UINT32_MAX - 3) return -1;
 	if (b->size % 4)
 		b->size += 4 - (b->size % 4);
 
@@ -531,6 +558,7 @@ static bool load_block(ang_file *f, struct blockheader *b, loader_t loader)
 	buffer_check = 0;
 
 	buffer_size = file_read(f, (char *) buffer, b->size);
+	buffer_data_size = b->data_size;
 	if (buffer_size != b->size ||
 			loader() != 0) {
 		mem_free(buffer);

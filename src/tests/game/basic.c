@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include "cave.h"
 #include "cmd-core.h"
+#include "datafile.h"
 #include "game-event.h"
 #include "game-world.h"
 #include "generate.h"
@@ -52,7 +53,7 @@ static int reverse_direction(int dir) {
 
 static void reset_before_load(void) {
 	play_again = true;
-	wipe_mon_list(cave, player);
+	if (cave) wipe_mon_list(cave, player);
 	cleanup_angband();
 	init_angband();
 	play_again = false;
@@ -79,9 +80,156 @@ int setup_tests(void **state) {
 
 int teardown_tests(void *state) {
 	file_delete("Test1");
-	wipe_mon_list(cave, player);
+	file_delete("TestLegacy");
+	file_delete("TestVocation");
+	file_delete("TestBad");
+	if (cave) wipe_mon_list(cave, player);
 	cleanup_angband();
 	return 0;
+}
+
+static uint32_t get_u32(const unsigned char *p) {
+	return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+		(uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void put_u32(unsigned char *p, uint32_t v) {
+	p[0] = v;
+	p[1] = v >> 8;
+	p[2] = v >> 16;
+	p[3] = v >> 24;
+}
+
+static unsigned char *read_test_file(const char *name, size_t *size) {
+	FILE *f = fopen(name, "rb");
+	unsigned char *data;
+	long length;
+	if (!f) return NULL;
+	if (fseek(f, 0, SEEK_END) || (length = ftell(f)) < 0 ||
+		fseek(f, 0, SEEK_SET)) {
+		fclose(f);
+		return NULL;
+	}
+	data = mem_alloc((size_t)length);
+	if (fread(data, 1, (size_t)length, f) != (size_t)length) {
+		mem_free(data);
+		fclose(f);
+		return NULL;
+	}
+	fclose(f);
+	*size = (size_t)length;
+	return data;
+}
+
+static bool write_test_file(const char *name, const unsigned char *data,
+	size_t size) {
+	FILE *f = fopen(name, "wb");
+	bool success;
+	if (!f) return false;
+	success = fwrite(data, 1, size, f) == size;
+	if (fclose(f)) success = false;
+	return success;
+}
+
+static size_t player_block(const unsigned char *data, size_t size) {
+	size_t pos = 8;
+	while (pos + 28 <= size) {
+		uint32_t n = get_u32(data + pos + 20);
+		size_t padded = ((size_t)n + 3) & ~(size_t)3;
+		if (padded > size - pos - 28) return 0;
+		if (!memcmp(data + pos, "player\0", 7)) return pos;
+		pos += 28 + padded;
+	}
+	return 0;
+}
+
+static bool make_legacy_save(void) {
+	size_t size, pos, old_padded, new_padded;
+	uint32_t n;
+	unsigned char *data = read_test_file("Test1", &size);
+	bool success;
+	if (!data) return false;
+	pos = player_block(data, size);
+	if (!pos || (n = get_u32(data + pos + 20)) < 9 ||
+		memcmp(data + pos + 28 + n - 9, "\0\0\0\0\0\0\0\0\0", 9)) {
+		mem_free(data);
+		return false;
+	}
+	old_padded = ((size_t)n + 3) & ~(size_t)3;
+	n -= 9;
+	new_padded = ((size_t)n + 3) & ~(size_t)3;
+	put_u32(data + pos + 16, 1);
+	put_u32(data + pos + 20, n);
+	memmove(data + pos + 28 + new_padded, data + pos + 28 + old_padded,
+		size - pos - 28 - old_padded);
+	size -= old_padded - new_padded;
+	success = write_test_file("TestLegacy", data, size);
+	mem_free(data);
+	return success;
+}
+
+static bool corrupt_save(const char *from, const char *to, int occurrence) {
+	size_t size, pos, len = strlen(from) + 1;
+	unsigned char *data = read_test_file("TestVocation", &size);
+	bool success = false;
+	if (!data || strlen(to) + 1 != len) {
+		mem_free(data);
+		return false;
+	}
+	for (pos = 0; pos + len <= size; pos++) {
+		if (!memcmp(data + pos, from, len) && !--occurrence) {
+			memcpy(data + pos, to, len);
+			success = write_test_file("TestBad", data, size);
+			break;
+		}
+	}
+	mem_free(data);
+	return success;
+}
+
+static bool truncate_vocation_data(void) {
+	size_t size, pos;
+	uint32_t n;
+	unsigned char *data = read_test_file("TestVocation", &size);
+	bool success = false;
+	if (!data) return false;
+	pos = player_block(data, size);
+	if (pos && (n = get_u32(data + pos + 20)) > 0) {
+		put_u32(data + pos + 20, n - 1);
+		success = write_test_file("TestBad", data, size);
+	}
+	mem_free(data);
+	return success;
+}
+
+static bool change_player_version(void) {
+	size_t size, pos;
+	unsigned char *data = read_test_file("TestVocation", &size);
+	bool success = false;
+	if (!data) return false;
+	pos = player_block(data, size);
+	if (pos) {
+		put_u32(data + pos + 16, 99);
+		success = write_test_file("TestBad", data, size);
+	}
+	mem_free(data);
+	return success;
+}
+
+static bool load_test_vocations(bool changed) {
+	struct parser *p = vocation_parser.init();
+	if (parser_parse(p, "vocation:fixture-a:First") ||
+		parser_parse(p, "rank:0") ||
+		parser_parse(p, changed ? "learn:skill-new" : "learn:skill-one") ||
+		parser_parse(p, "rank:2") ||
+		(changed && (parser_parse(p, "rank:100") ||
+			parser_parse(p, "learn:skill-one"))) ||
+		parser_parse(p, "vocation:fixture-b:Second") ||
+		parser_parse(p, "requires:fixture-a:2") ||
+		parser_parse(p, "rank:0") ||
+		parser_parse(p, "learn:skill-two"))
+		return false;
+	return vocation_parser.finish(p) == 0;
 }
 
 static int test_newgame(void *state) {
@@ -101,7 +249,83 @@ static int test_newgame(void *state) {
 
 	/* Make sure it saved properly */
 	eq(file_exists("Test1"), true);
+	require(make_legacy_save());
 
+	ok;
+}
+
+static int test_legacy_vocation(void *state) {
+	reset_before_load();
+	require(load_test_vocations(false));
+	eq(vocation_choose(&player->vocation, "fixture-a"), VOCATION_OK);
+	eq(savefile_load("TestLegacy", false), true);
+	null(player->vocation.current);
+	null(player->vocation.progress);
+	null(player->vocation.learned);
+	ok;
+}
+
+static int test_vocation_roundtrip(void *state) {
+	struct vocation_progress *progress;
+	reset_before_load();
+	require(load_test_vocations(false));
+	eq(savefile_load("Test1", false), true);
+	eq(vocation_choose(&player->vocation, "fixture-a"), VOCATION_OK);
+	eq(vocation_victory(&player->vocation), VOCATION_OK);
+	eq(vocation_victory(&player->vocation), VOCATION_OK);
+	eq(vocation_choose(&player->vocation, "fixture-b"), VOCATION_OK);
+	require(savefile_save("TestVocation"));
+
+	reset_before_load();
+	require(load_test_vocations(true));
+	require(savefile_load("TestVocation", false));
+	ptreq(player->vocation.current, vocation_lookup("fixture-b"));
+	eq(vocation_rank(&player->vocation, vocation_lookup("fixture-a")), 2);
+	eq(vocation_rank(&player->vocation, vocation_lookup("fixture-b")), 1);
+	require(vocation_has_skill(&player->vocation, "skill-one"));
+	require(vocation_has_skill(&player->vocation, "skill-two"));
+	require(!vocation_has_skill(&player->vocation, "skill-new"));
+	eq(vocation_choose(&player->vocation, "fixture-a"), VOCATION_OK);
+	require(vocation_has_skill(&player->vocation, "skill-two"));
+	eq(vocation_victory(&player->vocation), VOCATION_OK);
+	for (progress = player->vocation.progress; progress; progress = progress->next)
+		if (progress->vocation == vocation_lookup("fixture-a")) break;
+	notnull(progress);
+	eq(progress->victories, 3);
+	ok;
+}
+
+static int test_bad_vocation_saves(void *state) {
+	require(corrupt_save("fixture-b", "fixture-x", 1));
+	reset_before_load();
+	require(load_test_vocations(false));
+	require(!savefile_load("TestBad", false));
+	null(player->vocation.current);
+	null(player->vocation.progress);
+	null(player->vocation.learned);
+
+	require(corrupt_save("fixture-b", "fixture-a", 2));
+	reset_before_load();
+	require(load_test_vocations(false));
+	require(!savefile_load("TestBad", false));
+	null(player->vocation.progress);
+
+	require(corrupt_save("skill-two", "skill-one", 1));
+	reset_before_load();
+	require(load_test_vocations(false));
+	require(!savefile_load("TestBad", false));
+	null(player->vocation.learned);
+
+	require(truncate_vocation_data());
+	reset_before_load();
+	require(load_test_vocations(false));
+	require(!savefile_load("TestBad", false));
+	null(player->vocation.progress);
+
+	require(change_player_version());
+	reset_before_load();
+	require(load_test_vocations(false));
+	require(!savefile_load("TestBad", false));
 	ok;
 }
 
@@ -214,5 +438,8 @@ struct test tests[] = {
 	{ "step", test_step },
 	{ "droppickup", test_drop_pickup },
 	{ "dropeat", test_drop_eat },
+	{ "legacy-vocation", test_legacy_vocation },
+	{ "vocation-roundtrip", test_vocation_roundtrip },
+	{ "bad-vocation-saves", test_bad_vocation_saves },
 	{ NULL, NULL }
 };

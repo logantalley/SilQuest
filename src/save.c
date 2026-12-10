@@ -418,6 +418,9 @@ void wr_player(void)
 {
 	int i;
 	struct ability *ability;
+	struct vocation_progress *progress;
+	struct vocation_skill *skill;
+	uint32_t count;
 
 	wr_string(player->full_name);
 
@@ -547,6 +550,21 @@ void wr_player(void)
 	wr_s16b(player->smithing_leftover);
 	wr_byte(player->unique_forge_made);
 	wr_byte(player->unique_forge_seen);
+
+	wr_string(player->vocation.current ? player->vocation.current->id : "");
+	count = 0;
+	for (progress = player->vocation.progress; progress; progress = progress->next)
+		count++;
+	wr_u32b(count);
+	for (progress = player->vocation.progress; progress; progress = progress->next) {
+		wr_string(progress->vocation->id);
+		wr_u32b(progress->victories);
+	}
+	count = 0;
+	for (skill = player->vocation.learned; skill; skill = skill->next) count++;
+	wr_u32b(count);
+	for (skill = player->vocation.learned; skill; skill = skill->next)
+		wr_string(skill->id);
 }
 
 

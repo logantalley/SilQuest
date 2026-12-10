@@ -47,7 +47,8 @@ enum vocation_result {
 	VOCATION_UNKNOWN,
 	VOCATION_LOCKED,
 	VOCATION_INACTIVE,
-	VOCATION_MASTERED
+	VOCATION_MASTERED,
+	VOCATION_DUPLICATE
 };
 
 extern struct vocation *vocations;
@@ -59,6 +60,14 @@ unsigned int vocation_rank(const struct vocation_state *state,
 bool vocation_has_skill(const struct vocation_state *state, const char *id);
 enum vocation_result vocation_choose(struct vocation_state *state, const char *id);
 enum vocation_result vocation_victory(struct vocation_state *state);
+enum vocation_result vocation_restore_progress(struct vocation_state *state,
+	const char *id, uint32_t victories);
+enum vocation_result vocation_restore_skill(struct vocation_state *state,
+	const char *id);
+enum vocation_result vocation_restore_current(struct vocation_state *state,
+	const char *id);
+size_t vocation_count(void);
+size_t vocation_skill_count(void);
 void vocation_state_clear(struct vocation_state *state);
 
 #endif

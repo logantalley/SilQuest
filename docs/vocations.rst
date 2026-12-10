@@ -1,8 +1,9 @@
 Vocation foundation
 ===================
 
-The vocation module is not yet connected to character creation, combat, saves,
-or the user interface.  No vocation content is enabled.
+Vocation state is saved with the player.  The module is not yet connected to
+character creation, combat, or the user interface.  No vocation content is
+enabled.
 
 ``lib/gamedata/vocation.txt`` defines vocations independently of their source
 game.  IDs use lowercase letters, digits, underscores, and hyphens; keep them
@@ -25,5 +26,11 @@ stable skill ID to the preceding rank; the same ID can occur in different
 vocations.  Switching retains progress and learned IDs.  The caller determines
 which victories qualify.
 
-These are illustrative IDs, not game content.  Skill effects, persistence,
-eligible-victory rules, and the PSX vocation catalog still need implementation.
+Player save block version 2 stores the current vocation, each vocation's
+victories, and learned skill IDs independently.  Version 1 saves load with an
+empty vocation state.  Unknown or duplicate IDs are rejected; do not remove or
+rename IDs used in saves without a migration.  Learned skills are not rebuilt
+from current rank data when loading.  Older builds cannot load version 2 saves.
+
+These are illustrative IDs, not game content.  Skill effects, eligible-victory
+rules, and the PSX vocation catalog still need implementation.

@@ -25,6 +25,7 @@
 #include "obj-properties.h"
 #include "object.h"
 #include "option.h"
+#include "player-vocation.h"
 
 /**
  * Indexes of the player stats (hard-coded by savefiles).
@@ -494,6 +495,7 @@ struct player {
 
 	struct ability *abilities;		/* Player innate abilities */
 	struct ability *item_abilities;	/* Player item abilities */
+	struct vocation_state vocation;
 
 	int16_t last_attack_m_idx;	/* Index of the monster attacked last round */
 	int16_t consecutive_attacks;/* Rounds spent attacking this monster */
