@@ -605,6 +605,7 @@ int rd_player(void)
 	struct player_race *r;
 	struct player_house *h;
 
+	vocation_state_clear(&player->vocation);
 	rd_string(player->full_name, sizeof(player->full_name));
 	rd_string(player->died_from, 80);
 	player->history = mem_zalloc(250);
@@ -851,6 +852,54 @@ int rd_player(void)
 	player->unique_forge_seen = tmp8u ? true : false;
 
 	return 0;
+}
+
+int rd_player_v2(void)
+{
+	struct vocation_state state = { 0 };
+	char current[64], id[64];
+	uint32_t count, i, victories;
+	const char *error = "Invalid vocation save data.";
+
+	if (rd_player()) return -1;
+	if (!rd_string_checked(current, sizeof(current)) ||
+		!rd_u32b_checked(&count)) goto fail;
+	if (count > vocation_count()) {
+		error = "Too many vocations in savefile; check vocation data.";
+		goto fail;
+	}
+	for (i = 0; i < count; i++) {
+		if (!rd_string_checked(id, sizeof(id)) ||
+			!rd_u32b_checked(&victories)) goto fail;
+		if (vocation_restore_progress(&state, id, victories) != VOCATION_OK) {
+			error = format("Unknown or duplicate vocation in savefile: %s", id);
+			goto fail;
+		}
+	}
+	if (vocation_restore_current(&state, current) != VOCATION_OK) {
+		error = format("Invalid current vocation in savefile: %s", current);
+		goto fail;
+	}
+	if (!rd_u32b_checked(&count)) goto fail;
+	if (count > vocation_skill_count()) {
+		error = "Too many vocation skills in savefile; check vocation data.";
+		goto fail;
+	}
+	for (i = 0; i < count; i++) {
+		if (!rd_string_checked(id, sizeof(id))) goto fail;
+		if (vocation_restore_skill(&state, id) != VOCATION_OK) {
+			error = format("Unknown or duplicate vocation skill in savefile: %s",
+				id);
+			goto fail;
+		}
+	}
+	player->vocation = state;
+	return 0;
+
+fail:
+	note(error);
+	vocation_state_clear(&state);
+	return -1;
 }
 
 

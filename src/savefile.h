@@ -78,6 +78,8 @@ void rd_s16b(int16_t *ip);
 void rd_u32b(uint32_t *ip);
 void rd_s32b(int32_t *ip);
 void rd_string(char *str, int max);
+bool rd_u32b_checked(uint32_t *value);
+bool rd_string_checked(char *str, size_t max);
 void strip_bytes(int n);
 
 
@@ -90,6 +92,7 @@ int rd_monster_memory(void);
 int rd_object_memory(void);
 int rd_artifacts(void);
 int rd_player(void);
+int rd_player_v2(void);
 int rd_ignore(void);
 int rd_misc(void);
 int rd_gear(void);

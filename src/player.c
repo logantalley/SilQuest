@@ -382,6 +382,7 @@ void player_cleanup_members(struct player *p)
 	string_free(p->history);
 	release_ability_list(p->abilities);
 	release_ability_list(p->item_abilities);
+	vocation_state_clear(&p->vocation);
 	if (p->cave) {
 		cave_free(p->cave);
 		p->cave = NULL;

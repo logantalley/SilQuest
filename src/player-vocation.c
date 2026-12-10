@@ -169,6 +169,84 @@ static struct vocation_progress *find_progress(const struct vocation_state *stat
 	return NULL;
 }
 
+size_t vocation_count(void)
+{
+	const struct vocation *v;
+	size_t count = 0;
+	for (v = vocations; v; v = v->next) count++;
+	return count;
+}
+
+size_t vocation_skill_count(void)
+{
+	const struct vocation *v;
+	size_t count = 0;
+	for (v = vocations; v; v = v->next) {
+		const struct vocation_rank *r;
+		for (r = v->ranks; r; r = r->next) {
+			const struct vocation_skill *s;
+			for (s = r->skills; s; s = s->next) count++;
+		}
+	}
+	return count;
+}
+
+static bool skill_exists(const char *id)
+{
+	const struct vocation *v;
+	for (v = vocations; v; v = v->next) {
+		const struct vocation_rank *r;
+		for (r = v->ranks; r; r = r->next) {
+			const struct vocation_skill *s;
+			for (s = r->skills; s; s = s->next)
+				if (streq(s->id, id)) return true;
+		}
+	}
+	return false;
+}
+
+enum vocation_result vocation_restore_progress(struct vocation_state *state,
+	const char *id, uint32_t victories)
+{
+	const struct vocation *v = vocation_lookup(id);
+	struct vocation_progress *progress;
+	if (!v) return VOCATION_UNKNOWN;
+	if (find_progress(state, v)) return VOCATION_DUPLICATE;
+	progress = mem_zalloc(sizeof(*progress));
+	progress->vocation = v;
+	progress->victories = victories;
+	progress->next = state->progress;
+	state->progress = progress;
+	return VOCATION_OK;
+}
+
+enum vocation_result vocation_restore_skill(struct vocation_state *state,
+	const char *id)
+{
+	struct vocation_skill *skill;
+	if (!valid_id(id) || !skill_exists(id)) return VOCATION_UNKNOWN;
+	if (vocation_has_skill(state, id)) return VOCATION_DUPLICATE;
+	skill = mem_zalloc(sizeof(*skill));
+	skill->id = string_make(id);
+	skill->next = state->learned;
+	state->learned = skill;
+	return VOCATION_OK;
+}
+
+enum vocation_result vocation_restore_current(struct vocation_state *state,
+	const char *id)
+{
+	const struct vocation *v;
+	if (!id || !*id) {
+		state->current = NULL;
+		return VOCATION_OK;
+	}
+	v = vocation_lookup(id);
+	if (!v || !find_progress(state, v)) return VOCATION_UNKNOWN;
+	state->current = v;
+	return VOCATION_OK;
+}
+
 unsigned int vocation_rank(const struct vocation_state *state,
 	const struct vocation *v)
 {
