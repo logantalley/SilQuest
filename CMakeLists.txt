@@ -241,6 +241,7 @@ add_library(OurCoreLib OBJECT
         src/player-timed.c
         src/player-util.c
         src/player-vocation.c
+        src/player-vocation-game.c
         src/project.c
         src/project-feat.c
         src/project-mon.c

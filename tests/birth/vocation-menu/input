@@ -1,0 +1,20 @@
+key space
+key a
+key a
+key a
+key enter
+key enter
+key enter
+key enter
+key enter
+player-vocation?
+vocation-change?
+key C-V
+key C-[
+noop
+player-vocation?
+key C-V
+key enter
+noop
+player-vocation?
+quit

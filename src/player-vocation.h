@@ -4,6 +4,9 @@
 #include "h-basic.h"
 
 struct file_parser;
+struct command;
+struct monster;
+struct player;
 
 struct vocation_skill {
 	struct vocation_skill *next;
@@ -57,6 +60,8 @@ extern struct file_parser vocation_parser;
 const struct vocation *vocation_lookup(const char *id);
 unsigned int vocation_rank(const struct vocation_state *state,
 	const struct vocation *vocation);
+uint32_t vocation_victories(const struct vocation_state *state,
+	const struct vocation *vocation);
 bool vocation_has_skill(const struct vocation_state *state, const char *id);
 enum vocation_result vocation_choose(struct vocation_state *state, const char *id);
 enum vocation_result vocation_victory(struct vocation_state *state);
@@ -69,5 +74,9 @@ enum vocation_result vocation_restore_current(struct vocation_state *state,
 size_t vocation_count(void);
 size_t vocation_skill_count(void);
 void vocation_state_clear(struct vocation_state *state);
+void vocation_record_kill(struct player *p, const struct monster *mon,
+	bool by_player, bool stats, bool chasm, int32_t experience);
+bool vocation_can_change(const struct player *p);
+void do_cmd_choose_vocation(struct command *cmd);
 
 #endif

@@ -127,6 +127,15 @@ static void c_player_sex(char *rest) {
 	printf("player-sex: %s\n", player->sex->name);
 }
 
+static void c_player_vocation(char *rest) {
+	printf("player-vocation: %s\n",
+		player->vocation.current ? player->vocation.current->name : "none");
+}
+
+static void c_vocation_change(char *rest) {
+	printf("vocation-change: %s\n", vocation_can_change(player) ? "yes" : "no");
+}
+
 typedef struct {
 	const char *name;
 	void (*func)(char *args);
@@ -144,6 +153,8 @@ static test_cmd cmds[] = {
 	{ "player-race?", c_player_race },
 	{ "player-house?", c_player_house },
 	{ "player-sex?", c_player_sex },
+	{ "player-vocation?", c_player_vocation },
+	{ "vocation-change?", c_vocation_change },
 
 	{ NULL, NULL }
 };

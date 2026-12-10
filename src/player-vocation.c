@@ -259,6 +259,13 @@ unsigned int vocation_rank(const struct vocation_state *state,
 	return rank;
 }
 
+uint32_t vocation_victories(const struct vocation_state *state,
+	const struct vocation *v)
+{
+	const struct vocation_progress *p = find_progress(state, v);
+	return p ? p->victories : 0;
+}
+
 bool vocation_has_skill(const struct vocation_state *state, const char *id)
 {
 	const struct vocation_skill *s;

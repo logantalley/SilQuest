@@ -157,7 +157,8 @@ typedef enum cmd_code {
 
 	CMD_HELP,
 	CMD_REPEAT,
-	CMD_COMMAND_MONSTER
+	CMD_COMMAND_MONSTER,
+	CMD_CHOOSE_VOCATION
 } cmd_code;
 
 typedef enum cmd_context {
