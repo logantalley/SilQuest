@@ -20,5 +20,6 @@
 #define INCLUDED_UI_ABILITIES_H
 
 void do_cmd_abilities(void);
+void do_cmd_vocations(void);
 
 #endif

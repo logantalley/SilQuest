@@ -930,6 +930,7 @@ void monster_death(struct monster *mon, struct player *p, bool by_player,
 
 	/* Give some experience for the kill */
     new_exp = adjusted_mon_exp(race, true);
+	vocation_record_kill(p, mon, by_player, stats, chasm, new_exp);
     player_exp_gain(p, new_exp);
     p->kill_exp += new_exp;
 

@@ -1,5 +1,7 @@
 #include "unit-test.h"
 #include "datafile.h"
+#include "monster.h"
+#include "player.h"
 #include "player-vocation.h"
 
 NOSETUP
@@ -105,9 +107,54 @@ static int test_progression(void *state)
 	ok;
 }
 
+static int test_kill_eligibility(void *state)
+{
+	struct parser *parser = vocation_parser.init();
+	struct player p = { 0 };
+	struct monster_race race = { 0 };
+	struct monster mon = { 0 };
+	const struct vocation *v;
+
+	eq(parser_parse(parser, "vocation:test:Test"), PARSE_ERROR_NONE);
+	eq(parser_parse(parser, "rank:0"), PARSE_ERROR_NONE);
+	eq(parser_parse(parser, "rank:3"), PARSE_ERROR_NONE);
+	eq(vocation_parser.finish(parser), PARSE_ERROR_NONE);
+	v = vocation_lookup("test");
+	mon.race = &race;
+	mon.origin = ORIGIN_DROP;
+	race.level = 3;
+	p.max_depth = 5;
+
+	vocation_record_kill(&p, &mon, true, false, false, 1);
+	eq(vocation_victories(&p.vocation, v), 0);
+	eq(vocation_choose(&p.vocation, "test"), VOCATION_OK);
+	vocation_record_kill(&p, &mon, false, false, false, 1);
+	vocation_record_kill(&p, &mon, true, true, false, 1);
+	vocation_record_kill(&p, &mon, true, false, true, 1);
+	vocation_record_kill(&p, &mon, true, false, false, 0);
+	mon.origin = ORIGIN_DROP_BREED;
+	vocation_record_kill(&p, &mon, true, false, false, 1);
+	mon.origin = ORIGIN_DROP_SUMMON;
+	vocation_record_kill(&p, &mon, true, false, false, 1);
+	mon.origin = ORIGIN_DROP_WIZARD;
+	vocation_record_kill(&p, &mon, true, false, false, 1);
+	mon.origin = ORIGIN_DROP;
+	race.level = 2;
+	vocation_record_kill(&p, &mon, true, false, false, 1);
+	eq(vocation_victories(&p.vocation, v), 0);
+	race.level = 3;
+	vocation_record_kill(&p, &mon, true, false, false, 1);
+	eq(vocation_victories(&p.vocation, v), 1);
+	eq(vocation_rank(&p.vocation, v), 1);
+	vocation_state_clear(&p.vocation);
+	vocation_parser.cleanup();
+	ok;
+}
+
 const char *suite_name = "player/vocation";
 struct test tests[] = {
 	{ "parser", test_parser },
 	{ "progression", test_progression },
+	{ "kill-eligibility", test_kill_eligibility },
 	{ NULL, NULL },
 };

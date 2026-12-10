@@ -1,1 +1,20 @@
-# Vocation definitions will be added after their rules have been verified.
+# PSX rank thresholds. Abilities and stat modifiers are not implemented yet.
+vocation:dq7-warrior:Warrior
+rank:0
+rank:10
+rank:20
+rank:35
+rank:55
+rank:75
+rank:105
+rank:130
+
+vocation:dq7-fighter:Fighter
+rank:0
+rank:16
+rank:32
+rank:50
+rank:70
+rank:105
+rank:130
+rank:160

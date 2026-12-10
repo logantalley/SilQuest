@@ -17,6 +17,7 @@
  */
 
 #include "angband.h"
+#include "cmd-core.h"
 #include "monster.h"
 #include "player-abilities.h"
 #include "player-util.h"
@@ -362,5 +363,51 @@ void do_cmd_abilities(void)
 		evt = menu_select(&menu, 0, false);
 
 	screen_load();
+}
+
+static void vocation_display(struct menu *menu, int oid, bool cursor, int row,
+	int col, int width)
+{
+	const struct vocation **choices = menu->menu_data;
+	const struct vocation *v = choices[oid];
+	unsigned int rank = vocation_rank(&player->vocation, v);
+	uint32_t victories = vocation_victories(&player->vocation, v);
+	const char *current = player->vocation.current == v ? " (current)" : "";
+	char buf[128];
+	strnfmt(buf, sizeof(buf), "%s%s - rank %u, %lu victories", v->name,
+		current, rank, (unsigned long)victories);
+	c_put_str(cursor ? COLOUR_L_BLUE : COLOUR_WHITE, buf, row, col);
+}
+
+void do_cmd_vocations(void)
+{
+	struct menu menu;
+	menu_iter iter = { NULL, NULL, vocation_display, NULL, NULL };
+	const struct vocation **choices;
+	const struct vocation *v;
+	ui_event event;
+	size_t count = vocation_count(), i = 0;
+	if (!count) {
+		msg("No vocations are available.");
+		return;
+	}
+	choices = mem_zalloc(count * sizeof(*choices));
+	for (v = vocations; v; v = v->next) choices[i++] = v;
+	menu_init(&menu, MN_SKIN_SCROLL, &iter);
+	menu.title = "Experimental vocations: no abilities or stat modifiers yet";
+	menu.prompt = "Arrows/Enter select; Esc cancels. Changes need safe stairs.";
+	menu_setpriv(&menu, (int)count, choices);
+	screen_save();
+	clear_from(0);
+	menu_layout(&menu, &SCREEN_REGION);
+	event = menu_select(&menu, 0, false);
+	screen_load();
+	if (event.type == EVT_SELECT) {
+		if (cmdq_push(CMD_CHOOSE_VOCATION) == 0)
+			cmd_set_arg_string(cmdq_peek(), "vocation", choices[menu.cursor]->id);
+		else
+			msg("Could not queue the vocation change.");
+	}
+	mem_free(choices);
 }
 

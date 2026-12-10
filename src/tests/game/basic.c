@@ -13,6 +13,7 @@
 #include "generate.h"
 #include "init.h"
 #include "mon-make.h"
+#include "mon-util.h"
 #include "savefile.h"
 #include "player.h"
 #include "player-birth.h"
@@ -329,6 +330,110 @@ static int test_bad_vocation_saves(void *state) {
 	ok;
 }
 
+static int test_vocation_in_game(void *state) {
+	const struct vocation *warrior, *fighter;
+	struct monster *mon;
+	struct loc grid;
+	int d, i;
+
+	reset_before_load();
+	require(savefile_load("Test1", false));
+	warrior = vocation_lookup("dq7-warrior");
+	fighter = vocation_lookup("dq7-fighter");
+	notnull(warrior);
+	notnull(fighter);
+	for (i = 0; i < 8; i++) {
+		grid = loc_sum(player->grid, ddgrid_ddd[i]);
+		if (square_in_bounds(cave, grid) && square_monster(cave, grid))
+			delete_monster(cave, grid);
+	}
+	d = choose_direction(cave, player);
+	require(d >= 0);
+	grid = loc(player->grid.x + ddx[d], player->grid.y + ddy[d]);
+	square_set_feat(cave, player->grid, FEAT_FLOOR);
+	require(vocation_can_change(player));
+	player->upkeep->energy_use = 0;
+	eq(cmdq_push(CMD_CHOOSE_VOCATION), 0);
+	cmd_set_arg_string(cmdq_peek(), "vocation", warrior->id);
+	cmdq_execute(CTX_GAME);
+	ptreq(player->vocation.current, warrior);
+	eq(player->upkeep->energy_use, z_info->move_energy);
+	eq(vocation_rank(&player->vocation, warrior), 1);
+	require(!vocation_can_change(player));
+	square_set_feat(cave, player->grid, FEAT_LESS);
+	require(vocation_can_change(player));
+	player->upkeep->energy_use = 0;
+	eq(cmdq_push(CMD_CHOOSE_VOCATION), 0);
+	cmd_set_arg_string(cmdq_peek(), "vocation", warrior->id);
+	cmdq_execute(CTX_GAME);
+	eq(player->upkeep->energy_use, 0);
+
+	mon = t_add_monster(cave, grid, "Wolf");
+	mflag_off(mon->mflag, MFLAG_VISIBLE);
+	require(vocation_can_change(player));
+	mflag_on(mon->mflag, MFLAG_VISIBLE);
+	require(!vocation_can_change(player));
+	eq(cmdq_push(CMD_CHOOSE_VOCATION), 0);
+	cmd_set_arg_string(cmdq_peek(), "vocation", fighter->id);
+	cmdq_execute(CTX_GAME);
+	ptreq(player->vocation.current, warrior);
+	eq(player->upkeep->energy_use, 0);
+	require(mon_take_hit(mon, player, mon->hp + 1, NULL));
+	eq(vocation_victories(&player->vocation, warrior), 1);
+	require(vocation_can_change(player));
+	eq(cmdq_push(CMD_CHOOSE_VOCATION), 0);
+	cmd_set_arg_string(cmdq_peek(), "vocation", fighter->id);
+	cmdq_execute(CTX_GAME);
+	ptreq(player->vocation.current, fighter);
+	eq(vocation_victories(&player->vocation, warrior), 1);
+	eq(vocation_victories(&player->vocation, fighter), 0);
+	for (i = 0; i < 16; i++)
+		eq(vocation_victory(&player->vocation), VOCATION_OK);
+	eq(vocation_rank(&player->vocation, fighter), 2);
+	require(savefile_save("TestVocation"));
+	reset_before_load();
+	require(savefile_load("TestVocation", false));
+	warrior = vocation_lookup("dq7-warrior");
+	fighter = vocation_lookup("dq7-fighter");
+	ptreq(player->vocation.current, fighter);
+	eq(vocation_victories(&player->vocation, warrior), 1);
+	eq(vocation_victories(&player->vocation, fighter), 16);
+	eq(vocation_rank(&player->vocation, fighter), 2);
+	player->game_type = -1;
+	require(!vocation_can_change(player));
+	ok;
+}
+
+static int test_psx_rank_thresholds(void *state) {
+	static const struct {
+		const char *id;
+		uint32_t thresholds[8];
+	} cases[] = {
+		{ "dq7-warrior", { 0, 10, 20, 35, 55, 75, 105, 130 } },
+		{ "dq7-fighter", { 0, 16, 32, 50, 70, 105, 130, 160 } }
+	};
+	size_t i, rank;
+	struct vocation_state vstate = { 0 };
+	reset_before_load();
+	for (i = 0; i < N_ELEMENTS(cases); i++) {
+		const struct vocation *v = vocation_lookup(cases[i].id);
+		notnull(v);
+		for (rank = 0; rank < N_ELEMENTS(cases[i].thresholds); rank++) {
+			eq(vocation_restore_progress(&vstate, v->id,
+				cases[i].thresholds[rank]), VOCATION_OK);
+			eq(vocation_rank(&vstate, v), rank + 1);
+			vocation_state_clear(&vstate);
+			if (rank > 0) {
+				eq(vocation_restore_progress(&vstate, v->id,
+					cases[i].thresholds[rank] - 1), VOCATION_OK);
+				eq(vocation_rank(&vstate, v), rank);
+				vocation_state_clear(&vstate);
+			}
+		}
+	}
+	ok;
+}
+
 static int test_loadgame(void *state) {
 	reset_before_load();
 
@@ -441,5 +546,7 @@ struct test tests[] = {
 	{ "legacy-vocation", test_legacy_vocation },
 	{ "vocation-roundtrip", test_vocation_roundtrip },
 	{ "bad-vocation-saves", test_bad_vocation_saves },
+	{ "vocation-in-game", test_vocation_in_game },
+	{ "psx-rank-thresholds", test_psx_rank_thresholds },
 	{ NULL, NULL }
 };
